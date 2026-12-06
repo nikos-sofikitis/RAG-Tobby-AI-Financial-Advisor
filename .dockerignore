@@ -1,0 +1,12 @@
+@"
+*
+!production/
+!production/requirements.txt
+!app.py
+!src/
+!src/**
+!.streamlit/
+!.streamlit/**
+!data/raw/
+!data/raw/**
+"@ | Set-Content ..\.dockerignore -Encoding UTF8

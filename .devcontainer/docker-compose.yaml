@@ -1,47 +1,47 @@
-name: ai-apps-dev-compose # fixed Compose project name
-services: # containers in this project
-  app: # VS Code development container
-    image: ai-apps-dev-image # built and scanned in step 8
-    container_name: ai-apps-dev-container # fixed Docker container name
-    pull_policy: never # never replace the scanned image
-    user: appuser # non-root user from Dockerfile
-    command: sleep infinity # idle, you run commands manually
-    working_dir: /app # terminal opens in the project
-    cap_drop: [ALL] # remove every Linux capability
-    security_opt: ["no-new-privileges:true"] # block privilege escalation
-    networks: [model-net] # no internet, reaches llama only
-    volumes: # storage for this service
-      - ..:/app # project root, one level up
-    environment: # variables inside the container
-      HOME: /home/appuser # user files stay outside project
-      XDG_CACHE_HOME: /home/appuser/.cache # caches stay outside project
-      LLAMA_BASE_URL: http://llama:8080/v1 # service name on model-net
-  llama: # local llama.cpp server, CPU
-    image: ghcr.io/ggml-org/llama.cpp:server # GPU: use :server-cuda instead
-    container_name: llama-cpp-container # fixed Docker container name
-    pull_policy: never # run only the scanned image
-    user: "1000:1000" # same uid as appuser, matches cache owner
-    read_only: true # filesystem writes blocked
-    tmpfs: ["/tmp"] # scratch space read_only requires
-    cap_drop: [ALL] # remove every Linux capability
-    security_opt: ["no-new-privileges:true"] # block privilege escalation
-    networks: [model-net] # no internet, no host port
-    volumes: # storage for this service
-      - hf-cache:/home/appuser/.cache/huggingface:ro # same path as download, read only
-    command: ["--model", 
-              # "/home/appuser/.cache/huggingface/hub/models--unsloth--gemma-4-E2B-it-GGUF/snapshots/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf", 
-              "/home/appuser/.cache/huggingface/hub/models--unsloth--Qwen3.5-0.8B-GGUF/snapshots/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/Qwen3.5-0.8B-Q4_K_M.gguf",
-              "--mmproj", 
-              # "/home/appuser/.cache/huggingface/hub/models--unsloth--gemma-4-E2B-it-GGUF/snapshots/0314792d7f1f7e229411f620751375812bb9faf2/mmproj-F16.gguf", 
-              "/home/appuser/.cache/huggingface/hub/models--unsloth--Qwen3.5-0.8B-GGUF/snapshots/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/mmproj-F16.gguf",
-              "--reasoning", "off",
-              "--host", 
-              "0.0.0.0", 
-              "--port", 
-              "8080"]
-networks: # networks used above
-  model-net:
-    internal: true # no route out, Compose creates it
-volumes: # named volumes used above
-  hf-cache:
-    external: true # created in step 10, never auto-created
+name: greek-tax-advisor-dev # Όνομα του Compose project στο Docker Desktop
+
+services: # services that represent the containers of the application
+  app: # The main application service 
+    image: financebro-dev-image # Χρησιμοποιεί το dev image που χτίζουμε από το Dockerfile.dev
+    container_name: tax-advisor-dev-container # Σταθερό όνομα container για εύκολο εντοπισμό
+    ports: # Ορισμός των ports που εκθέτει το app container στο host
+      - "8501:8501" # Το Streamlit τρέχει στο 8501, το εκθέτουμε στο host για να το βλέπουμε στον browser
+    pull_policy: never # Χρησιμοποιεί μόνο το τοπικό image (δεν ψάχνει στο Docker Hub)
+    user: appuser # Τρέχει ως non-root χρήστης (uid 1000) όπως ορίζει το Dockerfile.dev
+    command: sleep infinity # Κρατάει το container ζωντανό ώστε να τρέχουμε εμείς το streamlit όποτε θέλουμε
+    working_dir: /app # Ο φάκελος εκκίνησης του terminal μέσα στο container
+    cap_drop: [ALL] # Αφαιρεί όλα τα Linux capabilities για μέγιστη ασφάλεια (Zero-Trust)
+    security_opt: ["no-new-privileges:true"] # Απαγορεύει την κλιμάκωση δικαιωμάτων (privilege escalation)
+    networks: # Τα δίκτυα στα οποία συμμετέχει το app container
+      - internet-net # Επιτρέπει την έξοδο στο Internet για κλήσεις προς Gemini/Groq API
+      - db-net # Εσωτερικό δίκτυο αποκλειστικά για επικοινωνία με το Qdrant
+    env_file: # Φόρτωση μυστικών κλειδιών από τοπικό αρχείο
+      - ../.env # Διαβάζει το .env από το root του project (ένα επίπεδο πάνω από το .devcontainer)
+    volumes: # Αποθηκευτικοί χώροι του app container
+      - ..:/app # Bind mount όλου του project folder ώστε οι αλλαγές κώδικα να φαίνονται αμέσως
+      - fastembed-cache:/home/appuser/.cache # Αποθηκεύει μόνιμα το ~150MB embedding model ώστε να μη ξανακατεβαίνει
+    environment: # Σταθερές μεταβλητές περιβάλλοντος μέσα στο container
+      HOME: /home/appuser # Ορίζει τον home φάκελο του non-root χρήστη
+      XDG_CACHE_HOME: /home/appuser/.cache # Κατευθύνει όλες τις cache βιβλιοθηκών στον σωστό writable φάκελο
+      QDRANT_URL: http://vectordb:6333 # Το όνομα του Qdrant service στο εσωτερικό Docker DNS (όχι localhost!)
+
+  vectordb: # Η υπηρεσία της Vector Database (Qdrant) για το RAG
+    image: qdrant/qdrant:latest # Το επίσημο Docker image του Qdrant
+    container_name: tax-advisor-qdrant-container # Σταθερό όνομα container για τη βάση δεδομένων
+    user: "1000:1000" # Τρέχει με το ίδιο UID/GID (1000) με τον appuser για σωστά file permissions
+    cap_drop: [ALL] # Αφαιρεί περιττά Linux capabilities (αρχή ελάχιστων προνομίων)
+    security_opt: ["no-new-privileges:true"] # Μπλοκάρει την αύξηση δικαιωμάτων διεργασιών
+    networks: # Δικτύωση της βάσης δεδομένων
+      - db-net # Συνδέεται ΜΟΝΟ στο εσωτερικό δίκτυο (καμία έκθεση στο Internet ή στο host)
+    volumes: # Μόνιμη αποθήκευση δεδομένων
+      - qdrant-data:/qdrant/storage # Αποθηκεύει τα vectors των PDFs ώστε να μη χάνονται στο restart
+      - qdrant-snapshots:/qdrant/snapshots # Αποθηκεύει τα snapshots της βάσης για backup/restore
+networks: # Ορισμός των δικτύων του Compose
+  internet-net: # Default bridge δίκτυο με πρόσβαση στο Internet για τα external LLM APIs
+  db-net: # Απομονωμένο εσωτερικό δίκτυο μεταξύ app και vectordb
+    internal: true # Κόβει κάθε δρομολόγηση προς το Internet για την ασφάλεια της βάσης
+
+volumes: # Ορισμός των Named Volumes που διαχειρίζεται το Docker
+  qdrant-data: # Δημιουργείται αυτόματα από το Compose για τη βάση Qdrant
+  fastembed-cache: # Δημιουργείται αυτόματα από το Compose για την cache του fastembed
+  qdrant-snapshots: # Δημιουργείται αυτόματα από το Compose για τα snapshots του Qdrant 
